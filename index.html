@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>5-9 오구의 등교길 : 명예의 전당 업데이트</title>
+    <link href="https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css" rel="stylesheet">
+    <style>
+        body {
+            margin: 0; padding: 0;
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; background-color: #f0f2f5;
+            font-family: 'Galmuri9', sans-serif; overflow: hidden; user-select: none;
+        }
+        #game-wrapper {
+            position: relative; width: 800px; height: 300px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2); border-radius: 12px;
+            background-color: #ffffff; overflow: hidden;
+            border: 4px solid #535353;
+        }
+        canvas { display: block; }
+        .layer {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 10; background: rgba(255, 255, 255, 0.95); color: #333;
+        }
+        .hidden { display: none !important; }
+        
+        /* 텍스트 및 인풋 */
+        h1, h2 { color: #535353; margin-bottom: 10px; }
+        #home-screen h1 { font-size: 36px; margin-bottom: 5px; }
+        #nickname-input {
+            padding: 8px; font-size: 16px; font-family: 'Galmuri9';
+            border: 3px solid #535353; border-radius: 4px; outline: none; text-align: center;
+            margin: 10px 0;
+        }
+
+        /* 버튼 스타일 */
+        .btn-group { display: flex; gap: 15px; margin-top: 10px; }
+        .btn {
+            padding: 10px 20px; font-size: 16px; background-color: #535353; color: #fff;
+            border: none; border-radius: 6px; cursor: pointer;
+            font-family: 'Galmuri9'; box-shadow: 3px 3px 0 #bcbcbc;
+        }
+        .btn:active { transform: translate(2px, 2px); box-shadow: 0 0 0; }
+
+        /* 랭킹 스타일 */
+        .leaderboard { width: 300px; margin-top: 15px; font-size: 14px; border-top: 2px dashed #ccc; padding-top: 10px; }
+        .leaderboard-item { display: flex; justify-content: space-between; margin: 3px 0; }
+        .rank-1 { color: #ff4757; font-weight: bold; }
+
+        /* 명예의 전당 전용 스크롤 컨테이너 */
+        #hof-list-container {
+            width: 320px; max-height: 160px; overflow-y: auto;
+            border: 2px solid #ccc; border-radius: 8px; padding: 10px;
+            background: #fafafa;
+        }
+        #hof-list-container::-webkit-scrollbar { width: 8px; }
+        #hof-list-container::-webkit-scrollbar-thumb { background: #535353; border-radius: 4px; }
+        
+        .hof-item { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px dashed #ddd; font-size: 14px;}
+        .hof-item:last-child { border-bottom: none; }
+
+        /* HUD */
+        #top-hud {
+            position: absolute; top: 15px; left: 20px; right: 20px;
+            display: flex; justify-content: space-between; align-items: center; z-index: 5;
+        }
+        #hp-container { width: 180px; height: 16px; border: 3px solid #535353; background: #fff; border-radius: 4px; overflow: hidden; }
+        #hp-bar { width: 100%; height: 100%; background: #ff4757; }
+        #score-display { font-size: 20px; color: #535353; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <canvas id="gameCanvas" width="800" height="300"></canvas>
+    
+    <div id="top-hud" class="hidden">
+        <div id="hp-container"><div id="hp-bar"></div></div>
+        <div id="score-display">00000</div>
+    </div>
+
+    <!-- 홈 화면 -->
+    <div id="home-screen" class="layer">
+        <h1>오구의 등교길 🏁</h1>
+        <input type="text" id="nickname-input" placeholder="이름 입력" maxlength="8">
+        <div class="btn-group">
+            <button class="btn" onclick="window.tryStartGame()">게임 시작</button>
+            <button class="btn" style="background:#8b5cf6; box-shadow: 3px 3px 0 #7c3aed;" onclick="window.showHOF()">명예의 전당</button>
+        </div>
+        <div class="leaderboard">
+            <div style="text-align: center; margin-bottom: 5px; font-weight: bold;">🏆 실시간 랭킹 Top 5</div>
+            <div id="leaderboard-list">불러오는 중...</div>
+        </div>
+    </div>
+
+    <!-- 명예의 전당 화면 (스크롤) -->
+    <div id="hof-screen" class="layer hidden">
+        <h2>🏆 명예의 전당 (Top 100)</h2>
+        <div id="hof-list-container">
+            <div id="hof-list">불러오는 중...</div>
+        </div>
+        <button class="btn" style="margin-top:15px; background:#ffa502; box-shadow: 3px 3px 0 #e19301;" onclick="window.hideHOF()">홈으로</button>
+    </div>
+
+    <!-- 결과 화면 -->
+    <div id="result-screen" class="layer hidden">
+        <h2 id="result-title">지각 확정..!</h2>
+        <div id="result-info" style="font-size: 20px; text-align: center;">
+            최종 점수: <span id="final-score">0</span><br>
+            <span id="rank-text">점수 등록 중...</span>
+        </div>
+        <div class="btn-group">
+            <button class="btn" onclick="window.tryStartGame()">다시 도전</button>
+            <button class="btn" style="background:#ffa502; box-shadow: 3px 3px 0 #e19301;" onclick="window.showHome()">홈으로</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getFirestore, collection, addDoc, query, orderBy, limit, getDocs } 
+           from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyC4uk_1KCZNqUEm66VZ4dRWLKcVfNYSrnY",
+        authDomain: "phak-c9ce2.firebaseapp.com",
+        projectId: "phak-c9ce2",
+        storageBucket: "phak-c9ce2.firebasestorage.app",
+        messagingSenderId: "962738612514",
+        appId: "1:962738612514:web:ecc327e9391b1efca69d7b"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const rankingsRef = collection(db, "rankings");
+
+    const SPRITES = {
+        playerRun1: ["    XXXX    ", "   XXXXXX   ", "  X  XXXX   ", "  XXXXXXX   ", "  XXXXXXXXX ", " XXXXXXXXXX ", " XXXXXXXXXX ", "   XXXX     ", "   X   X    ", "  XX   XX   "],
+        playerRun2: ["    XXXX    ", "   XXXXXX   ", "  X  XXXX   ", "  XXXXXXX   ", "  XXXXXXXXX ", " XXXXXXXXXX ", " XXXXXXXXXX ", "   XXXX     ", "    X X     ", "   XX XX    "],
+        playerJump: ["    XXXX    ", "   XXXXXX   ", "  X  XXXX   ", "  XXXXXXX   ", "  XXXXXXXXX ", " XXXXXXXXXX ", " XXXXXXXXXX ", "  XX  XX    "],
+        playerSlide: ["            ", "            ", "   XXXX     ", "  X  XXX    ", " XXXXXXXXX  ", " XXXXXXXXXXX", " XX  XX  XX "],
+        obsLow: ["  XXXX  ", " XX  XX ", " X XX X ", " X XX X ", " XX  XX ", "  XXXX  "],
+        obsTall: [
+            " XXXXXX ", " XXXXXX ", " X    X ", " X    X ", " XXXXXX ", " XXXXXX ",
+            " X    X ", " X    X ", " XXXXXX ", " XXXXXX ", " X    X ", " X    X ",
+            " XXXXXX ", " XXXXXX ", " X    X ", " X    X ", " XXXXXX ", " XXXXXX ",
+            " X    X ", " X    X ", " XXXXXX ", " XXXXXX ", " X    X ", " X    X ",
+            " XXXXXX ", " XXXXXX "
+        ],
+        obsHigh: [
+            "    XX    ","    XX    ","    XX    ","    XX    ","    XX    ","    XX    ",
+            "    XX    ","    XX    ","    XX    ","    XX    ","    XX    ","    XX    ",
+            "    XX    ","    XX    ","    XX    ","    XX    ","    XX    ","    XX    ",
+            "    XX    ","    XX    ","    XX    ","    XX    ","    XX    ","    XX    ",
+            " XXXXXXXX "," XXXXXXXX "," XXXXXXXX "
+        ],
+        obsElite: ["   XXXX   ", "  XXXXXX  ", " XX XX XX ", " XXXXXXXX ", " XX XX XX ", "  XXXXXX  ", "   XXXX   "],
+        obsFast: [" XXXXXXXXXXX ", " XXXXXXXXXXX "],
+        heart: ["  XX  XX  ", " XXXXXXXXX", "  XXXXXXX ", "   XXXXX  ", "    XXX   ", "     X    "]
+    };
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const PIXEL = 4; const GROUND_Y = 260; const COLOR = "#535353"; 
+
+    let isRunning = false; let score = 0; let frames = 0; let gameSpeed = 7;
+    let currentHp = 100; let nickname = "";
+    let entities = []; let lastSpawnX = 0; let safetyHeartUsed = false;
+    let lastTime = 0;
+
+    const player = {
+        x: 60, y: 0, width: 12 * PIXEL, height: 10 * PIXEL, 
+        dy: 0, gravity: 0.8, jumpForce: 12, jumps: 0, 
+        isSliding: false, invuln: 0 
+    };
+
+    // --- 명예의 전당 UI 제어 함수 ---
+    window.showHOF = function() {
+        document.getElementById('home-screen').classList.add('hidden');
+        document.getElementById('hof-screen').classList.remove('hidden');
+    }
+
+    window.hideHOF = function() {
+        document.getElementById('hof-screen').classList.add('hidden');
+        document.getElementById('home-screen').classList.remove('hidden');
+    }
+
+    // --- 랭킹 로드 (Top 100 한 번에 가져와서 분배) ---
+    window.updateLeaderboardUI = async function() {
+        try {
+            // 서버에서 최대 100명을 가져옵니다.
+            const q = query(rankingsRef, orderBy("score", "desc"), limit(100));
+            const querySnapshot = await getDocs(q);
+            
+            const homeList = document.getElementById('leaderboard-list');
+            const hofList = document.getElementById('hof-list');
+            
+            homeList.innerHTML = "";
+            hofList.innerHTML = "";
+            
+            let rank = 1;
+            querySnapshot.forEach((doc) => {
+                const data = doc.data();
+                
+                // 홈 화면용 아이템 (Top 5 까지만)
+                if (rank <= 5) {
+                    homeList.innerHTML += `<div class="leaderboard-item ${rank === 1 ? 'rank-1' : ''}">
+                        <span>${rank}. ${data.name}</span>
+                        <span>${data.score}</span>
+                    </div>`;
+                }
+
+                // 명예의 전당용 아이템 (Top 100 전체)
+                hofList.innerHTML += `<div class="hof-item ${rank === 1 ? 'rank-1' : ''}">
+                    <span>${rank}. ${data.name}</span>
+                    <span>${data.score}</span>
+                </div>`;
+                
+                rank++;
+            });
+
+            if (rank === 1) {
+                homeList.innerHTML = "기록이 없습니다.";
+                hofList.innerHTML = "기록이 없습니다.";
+            }
+
+        } catch (e) {
+            document.getElementById('leaderboard-list').innerText = "데이터 로드 실패";
+            document.getElementById('hof-list').innerText = "데이터 로드 실패";
+        }
+    }
+
+    async function saveRanking(name, finalScore) {
+        try {
+            await addDoc(rankingsRef, { name: name, score: Math.floor(finalScore), date: new Date() });
+            document.getElementById('rank-text').innerText = "점수가 등록되었습니다!";
+            window.updateLeaderboardUI();
+        } catch (e) {
+            document.getElementById('rank-text').innerText = "등록 실패";
+        }
+    }
+
+    window.tryStartGame = function() {
+        const input = document.getElementById('nickname-input');
+        if (!input.value.trim()) { alert("이름을 입력하세요!"); return; }
+        nickname = input.value.trim();
+        localStorage.setItem('59_ogu_last_nick', nickname);
+        
+        // 화면 전환
+        document.getElementById('home-screen').classList.add('hidden');
+        document.getElementById('hof-screen').classList.add('hidden');
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById('top-hud').classList.remove('hidden');
+        
+        resetGameState();
+        isRunning = true;
+        lastTime = performance.now();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function resetGameState() {
+        score = 0; currentHp = 100; gameSpeed = 7; frames = 0;
+        entities = []; lastSpawnX = 0; safetyHeartUsed = false;
+        player.y = GROUND_Y - player.height; player.dy = 0; player.jumps = 0; player.invuln = 0;
+    }
+
+    window.showHome = function() {
+        isRunning = false;
+        document.getElementById('home-screen').classList.remove('hidden');
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById('hof-screen').classList.add('hidden');
+        document.getElementById('top-hud').classList.add('hidden');
+        window.updateLeaderboardUI();
+    }
+
+    function gameOver() {
+        isRunning = false;
+        document.getElementById('result-screen').classList.remove('hidden');
+        document.getElementById('final-score').innerText = Math.floor(score);
+        document.getElementById('rank-text').innerText = "점수 등록 중...";
+        saveRanking(nickname, score);
+    }
+
+    window.addEventListener('keydown', e => {
+        if (!isRunning) return;
+        if (e.code === 'Space' || e.code === 'ArrowUp') {
+            if (player.jumps < 2) { player.dy = -player.jumpForce; player.jumps++; player.isSliding = false; }
+            e.preventDefault();
+        }
+        if (e.code === 'ArrowDown') {
+            if (player.jumps > 0) player.dy += 12; else player.isSliding = true;
+            e.preventDefault();
+        }
+    });
+    window.addEventListener('keyup', e => { if (e.code === 'ArrowDown') player.isSliding = false; });
+
+    function drawPixelArt(spriteArray, x, y, customColor) {
+        ctx.fillStyle = customColor || COLOR;
+        for (let row = 0; row < spriteArray.length; row++) {
+            for (let col = 0; col < spriteArray[row].length; col++) {
+                if (spriteArray[row][col] === 'X') ctx.fillRect(x + col * PIXEL, y + row * PIXEL, PIXEL, PIXEL);
+            }
+        }
+    }
+
+    function gameLoop(currentTime) {
+        if (!isRunning) return;
+
+        const deltaTime = (currentTime - lastTime) / 16.67;
+        lastTime = currentTime;
+
+        frames++; score += 0.15 * deltaTime;
+        currentHp -= (0.07 + (score / 15000)) * deltaTime;
+        
+        const spawnDistance = Math.max(220, 480 - (score / 10)); 
+        if (800 - lastSpawnX > spawnDistance) {
+            const rand = Math.random();
+            let newEnt;
+            if (currentHp < 25 && !safetyHeartUsed) {
+                newEnt = { x: 800, y: GROUND_Y - 64, type: 'heart', sprite: SPRITES.heart, box: {ox:1, oy:1, w:8, h:5} };
+                safetyHeartUsed = true;
+            } else if (score > 300 && rand < 0.20) { 
+                newEnt = { x: 800, y: GROUND_Y - 120, type: 'elite', sprite: SPRITES.obsElite, box: {ox:1, oy:1, w:8, h:7}, baseY: GROUND_Y - 120, phase: 0 };
+            } else if (rand < 0.35) { 
+                newEnt = { x: 800, y: GROUND_Y - 64, type: 'heart', sprite: SPRITES.heart, box: {ox:1, oy:1, w:8, h:5} };
+            } else if (rand < 0.55) {
+                newEnt = { x: 800, y: GROUND_Y - 24, type: 'obs', sprite: SPRITES.obsLow, box: {ox:1, oy:1, w:4, h:4} };
+            } else if (rand < 0.80) {
+                newEnt = { x: 800, y: GROUND_Y - (26 * PIXEL), type: 'obs', sprite: SPRITES.obsTall, box: {ox:1, oy:1, w:4, h:24} };
+            } else {
+                newEnt = { x: 800, y: GROUND_Y - (35 * PIXEL), type: 'obs', sprite: SPRITES.obsHigh, box: {ox:1, oy:0, w:6, h:27} };
+            }
+            if(newEnt) entities.push(newEnt);
+            lastSpawnX = 800;
+        }
+
+        if (score > 500 && frames % 220 === 0 && Math.random() < 0.5) {
+            entities.push({ x: 900, y: Math.random() < 0.5 ? GROUND_Y - 85 : GROUND_Y - 35, type: 'fast', sprite: SPRITES.obsFast, box: {ox:1, oy:0, w:10, h:2}, speedAdd: 3.5 });
+        }
+
+        if (currentHp <= 0) { currentHp = 0; gameOver(); }
+        document.getElementById('score-display').innerText = String(Math.floor(score)).padStart(5, '0');
+        document.getElementById('hp-bar').style.width = currentHp + '%';
+        gameSpeed = Math.min(16, 7 + (score / 200));
+        
+        player.dy += player.gravity * deltaTime; 
+        player.y += player.dy * deltaTime;
+        if (player.y + player.height >= GROUND_Y) { player.y = GROUND_Y - player.height; player.dy = 0; player.jumps = 0; }
+        if (player.invuln > 0) player.invuln -= 1 * deltaTime;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = COLOR; ctx.fillRect(0, GROUND_Y, 800, 2);
+
+        let currentSprite, pBox;
+        if (player.y + player.height < GROUND_Y) { currentSprite = SPRITES.playerJump; pBox = {ox:3, oy:3, w:5, h:5}; }
+        else if (player.isSliding) { currentSprite = SPRITES.playerSlide; pBox = {ox:3, oy:7, w:6, h:1}; }
+        else { currentSprite = (frames % 10 < 5) ? SPRITES.playerRun1 : SPRITES.playerRun2; pBox = {ox:3, oy:3, w:5, h:5}; }
+
+        if (player.invuln % 10 < 5) drawPixelArt(currentSprite, player.x, player.y);
+
+        let px1 = player.x + pBox.ox*PIXEL, py1 = player.y + pBox.oy*PIXEL, px2 = px1+pBox.w*PIXEL, py2 = py1+pBox.h*PIXEL;
+        
+        lastSpawnX -= gameSpeed * deltaTime;
+        entities.forEach((ent, i) => {
+            ent.x -= (gameSpeed + (ent.speedAdd || 0)) * deltaTime;
+            
+            if (ent.type === 'elite') { 
+                ent.phase += 0.08 * deltaTime; 
+                ent.y = ent.baseY + Math.sin(ent.phase) * 100; 
+            }
+            
+            let color = ent.type === 'heart' ? "#ff4757" : (ent.type === 'elite' ? "#8b5cf6" : (ent.type === 'fast' ? "#00e5ff" : COLOR));
+            drawPixelArt(ent.sprite, ent.x, ent.y, color);
+            
+            let ex1 = ent.x + ent.box.ox*PIXEL, ey1 = ent.y + ent.box.oy*PIXEL, ex2 = ex1 + ent.box.w*PIXEL, ey2 = ey1 + ent.box.h*PIXEL;
+            if (px1 < ex2 && px2 > ex1 && py1 < ey2 && py2 > ey1) { 
+                if (ent.type === 'heart') { currentHp = Math.min(100, currentHp + 25); safetyHeartUsed = false; entities.splice(i, 1); }
+                else if (player.invuln <= 0) { currentHp -= 34; player.invuln = 60; if (currentHp <= 0) gameOver(); }
+            }
+            if (ent.x < -100) entities.splice(i, 1);
+        });
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = () => {
+        window.updateLeaderboardUI();
+        const lastNick = localStorage.getItem('59_ogu_last_nick');
+        if (lastNick) document.getElementById('nickname-input').value = lastNick;
+    };
+</script>
+</body>
+</html>
